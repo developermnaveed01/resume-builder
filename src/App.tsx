@@ -17,7 +17,9 @@ function cn(...inputs: ClassValue[]) {
 }
 
 const formatText = (text: string) => {
-  return text.replace(/<span class=['"]bold['"]>(.*?)<\/span>/g, '<strong>$1</strong>');
+  return String(text ?? '')
+    .replace(/\n{2,}/g, '\n')
+    .replace(/<span class=['"]bold['"]>(.*?)<\/span>/g, '<strong>$1</strong>');
 };
 
 interface ParsedProject {
@@ -345,6 +347,255 @@ const generateDoubleColumnHtml = (
   return html;
 };
 
+const generateAtsCleanHtml = (
+  resumeData: any,
+  showLocation: boolean = false,
+  showPhone: boolean = true
+) => {
+  const {
+    name,
+    contact,
+    professionalSummary,
+    coreCompetencies,
+    experience,
+    aiIntegration,
+    aiAndAutomation,
+    projects,
+    education,
+    spokenLanguages,
+    humanLanguages,
+  } = resumeData;
+
+  const currentTitle = resumeData.title || (experience && experience[0]?.title) || '';
+  const cleanLinkedIn = (contact?.linkedin || '')
+    .replace(/^https?:\/\/(www\.)?/, '')
+    .replace(/\/$/, '');
+
+  let html = `<div class="ac-container">\n`;
+
+  // Header
+  html += `<header class="ac-header">\n`;
+  html += `<h1 class="ac-name">${name || ''}</h1>\n`;
+  if (currentTitle) {
+    html += `<div class="ac-title">${formatText(currentTitle)}</div>\n`;
+  }
+
+  const contactItems: string[] = [];
+  if (showLocation && (contact?.location || 'Lahore, Pakistan')) {
+    contactItems.push(`<span>${contact?.location || 'Lahore, Pakistan'}</span>`);
+  }
+  if (contact?.email) {
+    contactItems.push(`<a href="mailto:${contact.email}">${contact.email}</a>`);
+  }
+  if (showPhone && contact?.phone) {
+    contactItems.push(`<span>${contact.phone}</span>`);
+  }
+  if (contact?.linkedin) {
+    contactItems.push(
+      `<a href="${contact.linkedin}" target="_blank" rel="noopener noreferrer">${cleanLinkedIn}</a>`
+    );
+  }
+  if (contact?.github) {
+    contactItems.push(
+      `<a href="${contact.github}" target="_blank" rel="noopener noreferrer">GitHub</a>`
+    );
+  }
+  if (contactItems.length > 0) {
+    html += `<div class="ac-contacts">${contactItems.join(' | ')}</div>\n`;
+  }
+  html += `</header>\n`;
+
+  // Professional Summary
+  if (professionalSummary) {
+    html += `<section class="ac-section">\n`;
+    html += `<h2 class="ac-sec-heading">Professional Summary</h2>\n`;
+    html += `<p class="ac-summary-text">${formatText(professionalSummary)}</p>\n`;
+    html += `</section>\n`;
+  }
+
+  // Technical Skills
+  if (coreCompetencies) {
+    const skillRows: string[] = [];
+    if (Array.isArray(coreCompetencies)) {
+      coreCompetencies.forEach((catObj: any) => {
+        if (typeof catObj === 'string') {
+          skillRows.push(`<div class="ac-skill-row">${formatText(catObj)}</div>`);
+        } else if (catObj && typeof catObj === 'object') {
+          const catName = catObj.category || catObj.name || catObj.title || 'Skills';
+          const rawSkills = catObj.skills || catObj.items || catObj.list || [];
+          const list = Array.isArray(rawSkills)
+            ? rawSkills.map((s: any) => formatText(String(s).trim())).filter(Boolean)
+            : String(rawSkills || '')
+                .split(',')
+                .map((s) => formatText(s.trim()))
+                .filter(Boolean);
+          if (list.length > 0) {
+            skillRows.push(
+              `<div class="ac-skill-row"><strong class="ac-skill-label">${catName}:</strong> ${list.join(' · ')}</div>`
+            );
+          }
+        }
+      });
+    } else if (typeof coreCompetencies === 'object') {
+      Object.entries(coreCompetencies).forEach(([category, skills]: [string, any]) => {
+        const formattedCategory =
+          category.charAt(0).toUpperCase() + category.slice(1).replace(/([A-Z])/g, ' $1');
+        const list = Array.isArray(skills)
+          ? skills.map((s: any) => formatText(String(s).trim())).filter(Boolean)
+          : String(skills || '')
+              .split(',')
+              .map((s) => formatText(s.trim()))
+              .filter(Boolean);
+        if (list.length > 0) {
+          skillRows.push(
+            `<div class="ac-skill-row"><strong class="ac-skill-label">${formattedCategory}:</strong> ${list.join(' · ')}</div>`
+          );
+        }
+      });
+    }
+
+    if (skillRows.length > 0) {
+      html += `<section class="ac-section">\n`;
+      html += `<h2 class="ac-sec-heading">Technical Skills</h2>\n`;
+      html += `<div class="ac-skills-list">\n${skillRows.join('\n')}\n</div>\n`;
+      html += `</section>\n`;
+    }
+  }
+
+  // Professional Experience
+  if (Array.isArray(experience) && experience.length > 0) {
+    html += `<section class="ac-section">\n`;
+    html += `<h2 class="ac-sec-heading">Professional Experience</h2>\n`;
+    experience.forEach((exp: any) => {
+      html += `<div class="ac-exp-item">\n`;
+      const metaParts = [exp.period, exp.location].filter(Boolean).join(' | ');
+      html += `<div class="ac-exp-header">`;
+      html += `<strong class="ac-exp-role">${exp.title || ''}${exp.company ? ` | ${exp.company}` : ''}</strong>`;
+      if (metaParts) {
+        html += ` <span class="ac-exp-meta">${metaParts}</span>`;
+      }
+      html += `</div>\n`;
+      if (Array.isArray(exp.bullets) && exp.bullets.length > 0) {
+        html += `<ul class="ac-bullets">\n`;
+        exp.bullets.forEach((b: string) => {
+          html += `<li>${formatText(b)}</li>\n`;
+        });
+        html += `</ul>\n`;
+      }
+      html += `</div>\n`;
+    });
+    html += `</section>\n`;
+  }
+
+  // Optional AI Integration & Automation section
+  const aiItems = aiIntegration || aiAndAutomation;
+  if (Array.isArray(aiItems) && aiItems.length > 0) {
+    html += `<section class="ac-section">\n`;
+    html += `<h2 class="ac-sec-heading">AI Integration &amp; Automation</h2>\n`;
+    html += `<ul class="ac-bullets">\n`;
+    aiItems.forEach((item: string) => {
+      html += `<li>${formatText(item)}</li>\n`;
+    });
+    html += `</ul>\n`;
+    html += `</section>\n`;
+  }
+
+  // Live Projects
+  const parsedProjects = parseProjects(projects);
+  if (parsedProjects.length > 0) {
+    html += `<section class="ac-section">\n`;
+    html += `<h2 class="ac-sec-heading">Live Projects</h2>\n`;
+    parsedProjects.forEach((proj) => {
+      html += `<div class="ac-proj-item">\n`;
+      html += `<div class="ac-proj-header">`;
+      if (proj.url) {
+        html += `<strong class="ac-proj-name"><a href="${proj.url}" target="_blank" rel="noopener noreferrer">${proj.name}</a></strong>`;
+      } else {
+        html += `<strong class="ac-proj-name">${proj.name}</strong>`;
+      }
+      if (proj.roleOrTech) {
+        html += ` <span class="ac-proj-meta">(${proj.roleOrTech})</span>`;
+      }
+      html += `</div>\n`;
+      if (proj.description) {
+        html += `<p class="ac-proj-desc">${formatText(proj.description)}</p>\n`;
+      }
+      if (proj.bullets && proj.bullets.length > 0) {
+        html += `<ul class="ac-bullets ac-proj-bullets">\n`;
+        proj.bullets.forEach((b: string) => {
+          html += `<li>${formatText(b)}</li>\n`;
+        });
+        html += `</ul>\n`;
+      }
+      html += `</div>\n`;
+    });
+    html += `</section>\n`;
+  }
+
+  // Education
+  const eduContent = education || (contact && contact.education);
+  if (eduContent) {
+    html += `<section class="ac-section">\n`;
+    html += `<h2 class="ac-sec-heading">Education</h2>\n`;
+    if (Array.isArray(eduContent)) {
+      eduContent.forEach((edu: any) => {
+        if (typeof edu === 'string') {
+          const parts = edu.split('|').map((p) => p.trim());
+          if (parts.length >= 2) {
+            html += `<div class="ac-edu-item">\n`;
+            html += `<div class="ac-edu-degree">${formatText(parts[0])}</div>\n`;
+            html += `<div class="ac-edu-school">${formatText(parts.slice(1).join(' | '))}</div>\n`;
+            html += `</div>\n`;
+          } else {
+            html += `<div class="ac-edu-item"><div class="ac-edu-school">${formatText(edu)}</div></div>\n`;
+          }
+        } else if (edu && typeof edu === 'object') {
+          const degree = edu.degree || edu.title || '';
+          const school = [edu.institution || edu.school || edu.university || '', edu.period || edu.year || '']
+            .filter(Boolean)
+            .join(' | ');
+          html += `<div class="ac-edu-item">\n`;
+          if (degree) html += `<div class="ac-edu-degree">${formatText(degree)}</div>\n`;
+          if (school) html += `<div class="ac-edu-school">${formatText(school)}</div>\n`;
+          html += `</div>\n`;
+        }
+      });
+    } else {
+      const str = String(eduContent);
+      const parts = str.split('|').map((p) => p.trim());
+      if (parts.length >= 2) {
+        html += `<div class="ac-edu-item">\n`;
+        html += `<div class="ac-edu-degree">${formatText(parts[0])}</div>\n`;
+        html += `<div class="ac-edu-school">${formatText(parts.slice(1).join(' | '))}</div>\n`;
+        html += `</div>\n`;
+      } else {
+        html += `<div class="ac-edu-item"><div class="ac-edu-school">${formatText(str)}</div></div>\n`;
+      }
+    }
+    html += `</section>\n`;
+  }
+
+  // Optional Languages section
+  const langs =
+    spokenLanguages ||
+    humanLanguages ||
+    (typeof resumeData.languages === 'string' || Array.isArray(resumeData.languages)
+      ? resumeData.languages
+      : null);
+  if (langs) {
+    const langText = Array.isArray(langs) ? langs.join(' | ') : String(langs);
+    if (langText.trim()) {
+      html += `<section class="ac-section">\n`;
+      html += `<h2 class="ac-sec-heading">Languages</h2>\n`;
+      html += `<p class="ac-summary-text">${formatText(langText)}</p>\n`;
+      html += `</section>\n`;
+    }
+  }
+
+  html += `</div>\n`;
+  return html;
+};
+
 const generateMarkdownFromResume = (
   resumeData: any, 
   showLocation: boolean = false, 
@@ -353,6 +604,9 @@ const generateMarkdownFromResume = (
 ) => {
   if (template === 'double-column') {
     return generateDoubleColumnHtml(resumeData, showLocation, showPhone);
+  }
+  if (template === 'ats-clean') {
+    return generateAtsCleanHtml(resumeData, showLocation, showPhone);
   }
 
   const { name, contact, professionalSummary, coreCompetencies, experience, projects, education } = resumeData;
@@ -522,6 +776,85 @@ export default function App() {
   const [pasteStatus, setPasteStatus] = useState<'idle' | 'pasted' | 'cleared'>('idle');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const normalizeResumeObject = (obj: Record<string, any>) => {
+    const candidate =
+      obj.resume && typeof obj.resume === 'object'
+        ? obj.resume
+        : obj.tailoredResume && typeof obj.tailoredResume === 'object'
+        ? obj.tailoredResume
+        : obj;
+
+    const skillCategoryKeys = new Set([
+      'languages',
+      'frontend',
+      'backend',
+      'backendFrameworks',
+      'architecture',
+      'cloud',
+      'databases',
+      'devPractices',
+      'testing',
+      'aiAndAutomatoins',
+      'aiAndAutomations',
+      'other',
+    ]);
+
+    const keys = Object.keys(candidate);
+    const hasResumeTopKeys =
+      'name' in candidate ||
+      'contact' in candidate ||
+      'professionalSummary' in candidate ||
+      'summary' in candidate ||
+      'coreCompetencies' in candidate ||
+      'coreCompetenciesSource' in candidate ||
+      'technicalSkills' in candidate ||
+      'skills' in candidate ||
+      'competencies' in candidate ||
+      'experience' in candidate ||
+      'projects' in candidate ||
+      'education' in candidate;
+
+    const looksLikeBareCompetencies =
+      !hasResumeTopKeys && keys.length > 0 && keys.some((k) => skillCategoryKeys.has(k));
+
+    const source = looksLikeBareCompetencies ? { coreCompetencies: candidate } : candidate;
+
+    const resolvedCompetencies =
+      source.coreCompetencies ??
+      source.coreCompetenciesSource ??
+      source.technicalSkills ??
+      source.skills ??
+      source.competencies ??
+      BASE_RESUME.coreCompetencies;
+
+    const resolvedSummary =
+      source.professionalSummary ?? source.summary ?? BASE_RESUME.professionalSummary;
+
+    const resolvedContact = source.contact
+      ? { ...BASE_RESUME.contact, ...source.contact }
+      : BASE_RESUME.contact;
+
+    return {
+      ...BASE_RESUME,
+      ...source,
+      contact: resolvedContact,
+      professionalSummary: resolvedSummary,
+      coreCompetencies: resolvedCompetencies,
+    };
+  };
+
+  const tryParseObjectLiteral = (code: string): Record<string, any> | null => {
+    try {
+      const parsed = new Function(`return (${code})`)();
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // Fall through to next parsing strategy
+    }
+    return null;
+  };
+
   const processJobDescription = (inputText: string) => {
     const raw = inputText.trim();
     if (!raw) {
@@ -530,30 +863,44 @@ export default function App() {
     }
 
     try {
-      let trimmedInput = raw;
-      if (!trimmedInput.startsWith('{') || !trimmedInput.endsWith('}')) {
-        const firstBrace = trimmedInput.indexOf('{');
-        const lastBrace = trimmedInput.lastIndexOf('}');
+      // Strip optional markdown code fences
+      const cleaned = raw
+        .replace(/^```(?:json|js|javascript|ts|typescript)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+
+      let parsedObject: Record<string, any> | null = null;
+
+      // 1. Direct object literal (with optional trailing comma/semicolon)
+      const directCandidate = cleaned.replace(/[,;]\s*$/, '');
+      if (directCandidate.startsWith('{') && directCandidate.endsWith('}')) {
+        parsedObject = tryParseObjectLiteral(directCandidate);
+      }
+
+      // 2. Property snippet(s) without outer braces, e.g. "coreCompetencies": { ... }
+      if (!parsedObject && /^["']?[a-zA-Z0-9_]+["']?\s*:/.test(directCandidate)) {
+        parsedObject = tryParseObjectLiteral(`{\n${directCandidate}\n}`);
+      }
+
+      // 3. Fallback: extract object braces from surrounding text
+      if (!parsedObject) {
+        const firstBrace = cleaned.indexOf('{');
+        const lastBrace = cleaned.lastIndexOf('}');
         if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-          trimmedInput = trimmedInput.substring(firstBrace, lastBrace + 1);
+          const bracedSlice = cleaned.substring(firstBrace, lastBrace + 1);
+          parsedObject = tryParseObjectLiteral(bracedSlice);
         }
       }
 
-      if (trimmedInput.startsWith('{') && trimmedInput.endsWith('}')) {
-        const parsedObject = new Function(`return ${trimmedInput}`)();
-        if (parsedObject && typeof parsedObject === 'object') {
-          const fullResumeData = {
-            ...BASE_RESUME,
-            ...parsedObject
-          };
-          setCurrentResumeData(fullResumeData);
-          setIdentifiedTitle("Naveed resume");
-          setParseError(null);
-          return;
-        }
+      if (parsedObject) {
+        const fullResumeData = normalizeResumeObject(parsedObject);
+        setCurrentResumeData(fullResumeData);
+        setIdentifiedTitle("Naveed resume");
+        setParseError(null);
+        return;
       }
 
-      setParseError("Paste a valid resume object (starting with { and ending with }).");
+      setParseError("Paste a valid resume object or property snippet (e.g. { ... } or \"coreCompetencies\": { ... }).");
     } catch (error) {
       console.error("Processing error:", error);
       setParseError("Could not parse resume object. Please check the format.");
@@ -644,6 +991,7 @@ export default function App() {
 
   const templates = [
     { id: 'double-column', name: 'Double column', desc: 'Enhancv Multi-Column' },
+    { id: 'ats-clean', name: 'ATS Clean', desc: 'Single-Column Technical' },
     { id: 'executive', name: 'Executive', desc: 'Premium & Detailed' },
     { id: 'modern', name: 'Modern', desc: 'Clean & Professional' },
     { id: 'classic', name: 'Classic', desc: 'Traditional & Formal' },
@@ -709,13 +1057,18 @@ export default function App() {
             #resume-content h1, #resume-content h2 {
               color: ${headingColor} !important;
             }
+            #resume-content.template-double-column h1.dc-name,
+            #resume-content.template-ats-clean h1.ac-name,
+            #resume-content.template-double-column h2.dc-sec-heading {
+              color: #111827 !important;
+            }
             @page { 
               size: letter; 
               margin: 0.20in; 
             }
             @media print {
               body { padding: 0 !important; background: white !important; }
-              #resume-content { margin: 0 !important; width: 100% !important; min-height: auto !important; height: auto !important; }
+              #resume-content { margin: 0 !important; width: 100% !important; min-height: auto !important; height: auto !important; overflow: visible !important; }
             }
           </style>
         </head>
@@ -877,6 +1230,7 @@ export default function App() {
                   className={cn(
                     "prose max-w-none print:prose-p:text-black print:prose-li:text-black print:prose-h3:text-black rounded-xl border border-zinc-200/80 print:border-none print:rounded-none",
                     template === 'double-column' && "template-double-column",
+                    template === 'ats-clean' && "template-ats-clean",
                     template === 'modern' && "template-modern",
                     template === 'classic' && "template-classic",
                     template === 'minimal' && "template-minimal",
